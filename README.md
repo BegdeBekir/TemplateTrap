@@ -17,8 +17,9 @@
 ---
 
 TemplateTrap detects **server-side template injection** with randomised arithmetic probes across 11 template
-syntaxes, **re-confirms** every hit with a second random expression, and **fingerprints the engine** (Jinja2, Twig, Nunjucks, Liquid,
-FreeMarker, Mako, Java EL, Ruby ERB, Pug, EJS, Smarty, Razor …) so you know exactly which exploitation path to follow.
+syntaxes, **re-confirms** every hit with a second random expression, **fingerprints the engine** (Jinja2, Twig, Nunjucks, Liquid,
+FreeMarker, Mako, Java EL, Ruby / ERB, Pug, EJS, Smarty, Razor) and then **proves the impact** with read-only, engine-specific
+expressions — so you know exactly which exploitation path to follow.
 
 ## Features
 
@@ -26,8 +27,9 @@ FreeMarker, Mako, Java EL, Ruby ERB, Pug, EJS, Smarty, Razor …) so you know ex
 - **Random arithmetic** (4-digit × 4-digit) so results can never be pre-existing page content.
 - **Double confirmation**: a second independent expression must also evaluate before reporting.
 - **Engine fingerprinting** with engine-specific behaviour (e.g. `{{7*'7'}}` → `7777777` for Jinja2 vs `49` for Twig).
-- **Error-based detection**: optional polyglot that provokes template errors and matches 13 engine error signatures.
+- **Error-based detection**: optional polyglot that provokes template errors and matches 19 engine error signatures (also Velocity, Thymeleaf, Django, Handlebars, Tornado and Go templates).
 - Active scan check per insertion point + context menu for all parameters; evidence requests are attached to issues.
+- **Impact proof** (new in 1.4): once the engine is known, read-only expressions show how far an attacker gets — Jinja2's Python object graph and Flask `config`, Twig PHP constants, the Nunjucks `Function` constructor, FreeMarker's `?new` ObjectConstructor and version, Mako `__import__`, SpEL `T(java.lang.System)`, `RUBY_VERSION`, Node `process.version`, Smarty / Razor runtime versions. No commands are executed; the issue shows the output, says code execution is very likely and gives the usual next payload. Rows read **SSTI + IMPACT PROVEN** with an *Impact* tab per proof.
 - **Code-context detection** (new in 1.2): finds injections where your value is already *inside* a template expression (`{{user.<input>}}`, `${…}`, `<%= … %>`) by breaking out with `}}{{…}}`, `}${…}`, `%><%=…%>` and bare expressions — and only reports when both arithmetic **and** string concatenation are evaluated.
 - **Reports & saved results** (new in 1.2.1): *Export report…* writes an HTML or Markdown report with the request/response evidence of every finding, and the results tables are saved in the Burp project file, so they are still there after a restart.
 
@@ -36,7 +38,8 @@ FreeMarker, Mako, Java EL, Ruby ERB, Pug, EJS, Smarty, Razor …) so you know ex
 There is no dedicated server-side template injection extension in the BApp Store; generic scanners such as Backslash Powered Scanner find some cases. TemplateTrap is built only for SSTI:
 
 - **11 template syntaxes** with random arithmetic and a second, independent confirmation before anything is reported.
-- **Engine fingerprinting** (Jinja2, Twig, Freemarker, Velocity, ERB, Razor, Thymeleaf …) and error-based detection.
+- **Engine fingerprinting** (Jinja2, Twig, Nunjucks, FreeMarker, Mako, Java EL, ERB, Razor …) and error-based detection with 19 engine signatures.
+- **Impact proof**: read-only, engine-specific expressions show the step before code execution, without running commands.
 - **Code-context detection** for values that already sit inside a template expression.
 
 ## How it works
@@ -77,7 +80,7 @@ Settings are stored with Burp's extension preferences and survive restarts.
 
 | Issue | Severity |
 |---|---|
-| Server-side template injection (*engine*) | High (Certain) |
+| Server-side template injection (*engine*) | High (Certain with impact proof, otherwise Firm) |
 | Template engine error triggered (*engine*) | Medium (Tentative) |
 
 Every issue includes a full description, remediation advice and highlighted request/response evidence.
@@ -86,9 +89,9 @@ Every issue includes a full description, remediation advice and highlighted requ
 
 | Capability | Professional | Community |
 |---|:---:|:---:|
-| TemplateTrap tab, context menu, results table | ✅ | ✅ |
-| Automatic (Proxy-driven) analysis | ✅ | ✅ |
-| Scanner checks & issues in the Dashboard / Target tab | ✅ | — |
+| TemplateTrap tab and context-menu actions | ✅ | ✅ |
+| Active scan check (SSTI probes, fingerprinting and impact proof per insertion point) | ✅ | — |
+| Issues in the Dashboard / Target tab | ✅ | — |
 
 Every results table has **Export report…** (an HTML or Markdown report with the request/response evidence of each finding) and *Export CSV*. Results are also saved in the Burp project file and restored when Burp or the extension restarts (Community edition only has temporary projects, so export a report to keep them).
 

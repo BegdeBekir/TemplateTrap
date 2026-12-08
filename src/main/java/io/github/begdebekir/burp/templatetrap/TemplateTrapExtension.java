@@ -82,14 +82,36 @@ public class TemplateTrapExtension implements BurpExtension {
     }
 
     AuditIssue toIssue(HttpRequestResponse base, String param, Ssti.Result r, HttpRequestResponse evidence) {
+        return toIssue(base, param, r, evidence, List.of(), List.of());
+    }
+
+    AuditIssue toIssue(HttpRequestResponse base, String param, Ssti.Result r, HttpRequestResponse evidence,
+                       List<Ssti.Impact> impacts, List<HttpRequestResponse> impactEvidence) {
         if (r.confirmed()) {
+            StringBuilder imp = new StringBuilder();
+            String next = null;
+            if (!impacts.isEmpty()) {
+                List<String> items = new ArrayList<>();
+                for (Ssti.Impact i : impacts) {
+                    items.add("<b>" + Text.html(i.label()) + "</b>: " + Issues.code(i.payload()) + " returned " + Issues.code(i.output())
+                            + " &mdash; " + Text.html(i.meaning()));
+                    if (next == null && !i.nextStep().isEmpty()) next = i.nextStep();
+                }
+                imp.append("<br><br><b>Impact proof</b> (read-only expressions, no command was run):").append(Issues.ul(items));
+                if (next != null) imp.append("Code execution is very likely. With permission, the usual next step is ").append(Issues.code(next)).append('.');
+            } else {
+                imp.append("<br><br>Escalate with engine-specific payloads (e.g. PayloadsAllTheThings / HackTricks SSTI) to demonstrate code execution.");
+            }
+            List<HttpRequestResponse> ev = new ArrayList<>();
+            ev.add(evidence);
+            ev.addAll(impactEvidence);
             return Issues.issue("Server-side template injection (" + r.engine() + ")",
                     "The parameter " + Issues.code(param) + " is evaluated by a template engine.<br><br>"
                             + "<b>Syntax:</b> " + Issues.code(r.family()) + "<br><b>Payload:</b> " + Issues.code(r.payload())
                             + "<br><b>Evidence:</b> " + Issues.code(r.evidence()) + " appeared in the response (confirmed twice with random numbers)"
-                            + "<br><b>Engine:</b> " + Text.html(r.engine())
-                            + "<br><br>Escalate with engine-specific payloads (e.g. PayloadsAllTheThings / HackTricks SSTI) to demonstrate code execution.",
-                    FIX, BG, base, AuditIssueSeverity.HIGH, AuditIssueConfidence.FIRM, evidence);
+                            + "<br><b>Engine:</b> " + Text.html(r.engine()) + imp,
+                    FIX, BG, base, AuditIssueSeverity.HIGH, impacts.isEmpty() ? AuditIssueConfidence.FIRM : AuditIssueConfidence.CERTAIN,
+                    ev.toArray(new HttpRequestResponse[0]));
         }
         return Issues.issue("Template engine error triggered (" + r.engine() + ")",
                 "Sending the polyglot " + Issues.code(r.payload()) + " in " + Issues.code(param)
@@ -112,13 +134,23 @@ public class TemplateTrapExtension implements BurpExtension {
             };
             Ssti.Result r = Ssti.probe(send, baseline, errorsEnabled(), ip.baseValue());
             if (r == null) return AuditResult.auditResult();
-            return AuditResult.auditResult(toIssue(base, ip.name(), r, evidenceFor(r, sent.get(r.payload()), r.payload())));
+            List<Ssti.Impact> impacts = r.confirmed() ? Ssti.impact(send, baseline, r.engine()) : List.of();
+            return AuditResult.auditResult(toIssue(base, ip.name(), r, evidenceFor(r, sent.get(r.payload()), r.payload()), impacts, impactEvidence(impacts, sent)));
         }
 
         @Override
         public ConsolidationAction consolidateIssues(AuditIssue a, AuditIssue b) {
             return Issues.consolidate(a, b);
         }
+    }
+
+    static List<HttpRequestResponse> impactEvidence(List<Ssti.Impact> impacts, Map<String, HttpRequestResponse> sent) {
+        List<HttpRequestResponse> out = new ArrayList<>();
+        for (Ssti.Impact i : impacts) {
+            HttpRequestResponse rr = sent.get(i.payload());
+            if (rr != null) out.add(Issues.markResponse(rr, i.output()));
+        }
+        return out;
     }
 
     static HttpRequestResponse evidenceFor(Ssti.Result r, HttpRequestResponse rr, String requestNeedle) {
@@ -152,10 +184,18 @@ public class TemplateTrapExtension implements BurpExtension {
                 continue;
             }
             HttpRequestResponse ev = evidenceFor(r, sent.get(r.payload()), Net.encodeFor(p.type(), r.payload()));
-            table.add(new Object[]{n.incrementAndGet(), Text.truncate(req.url(), 160), name, r.confirmed() ? "SSTI CONFIRMED" : "template error",
-                    r.family(), r.engine(), r.evidence()}, r.confirmed() ? ResultsTable.RED : ResultsTable.ORANGE, "Evidence", ev);
+            List<Ssti.Impact> impacts = r.confirmed() ? Ssti.impact(send, baseline, r.engine()) : List.of();
+            String evText = r.evidence();
+            for (Ssti.Impact i : impacts) evText += "; " + i.label() + ": " + i.output();
+            LinkedHashMap<String, HttpRequestResponse> msgs = new LinkedHashMap<>();
+            msgs.put("Evidence", ev);
+            List<HttpRequestResponse> impEv = impactEvidence(impacts, sent);
+            for (int k = 0; k < impEv.size(); k++) msgs.put("Impact " + (k + 1), impEv.get(k));
+            table.add(new Object[]{n.incrementAndGet(), Text.truncate(req.url(), 160), name,
+                    r.confirmed() ? (impacts.isEmpty() ? "SSTI CONFIRMED" : "SSTI + IMPACT PROVEN") : "template error",
+                    r.family(), r.engine(), evText}, r.confirmed() ? ResultsTable.RED : ResultsTable.ORANGE, msgs);
             try {
-                api.siteMap().add(toIssue(base, p.name(), r, ev));
+                api.siteMap().add(toIssue(base, p.name(), r, ev, impacts, impEv));
             } catch (Exception ignored) {
                 // Community edition
             }
