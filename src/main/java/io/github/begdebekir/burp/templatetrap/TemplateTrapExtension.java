@@ -61,6 +61,7 @@ public class TemplateTrapExtension implements BurpExtension {
             errorProbe.addActionListener(e -> Ui.savePrefBool(api, "tt.err", errorProbe.isSelected()));
             table = new ResultsTable(api, new String[]{"#", "URL", "Parameter", "Result", "Syntax", "Engine", "Evidence"},
                     new Class<?>[]{Integer.class, String.class, String.class, String.class, String.class, String.class, String.class});
+            table.persistIn("table");
             table.setColumnWidths(40, 360, 140, 110, 90, 240, 220);
             JPanel top = new JPanel(new BorderLayout());
             top.add(Ui.header("TemplateTrap — SSTI detector",
