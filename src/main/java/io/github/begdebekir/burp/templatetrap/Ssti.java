@@ -1,6 +1,6 @@
-package com.begdebekir.burp.templatetrap;
+package io.github.begdebekir.burp.templatetrap;
 
-import com.begdebekir.burp.common.Text;
+import io.github.begdebekir.burp.common.Text;
 
 import java.util.ArrayList;
 import java.util.LinkedHashMap;

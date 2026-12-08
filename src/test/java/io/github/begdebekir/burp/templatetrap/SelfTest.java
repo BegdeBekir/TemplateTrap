@@ -1,6 +1,6 @@
-package com.begdebekir.burp.templatetrap;
+package io.github.begdebekir.burp.templatetrap;
 
-import com.begdebekir.burp.test.T;
+import io.github.begdebekir.burp.test.T;
 
 import java.util.function.Function;
 import java.util.regex.Matcher;
