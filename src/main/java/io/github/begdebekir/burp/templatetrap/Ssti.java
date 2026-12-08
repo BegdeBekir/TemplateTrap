@@ -127,6 +127,47 @@ public final class Ssti {
      * Returns null if nothing was found.
      */
     public static Result probe(Function<String, String> send, String baselineBody, boolean errorProbe) {
+        return probe(send, baselineBody, errorProbe, "");
+    }
+
+    /** A way to reach the template when the input already sits inside an expression ("code context"). */
+    public record CodeContext(String label, String engines, Function<String, String> build) {}
+
+    /** Breakouts for input placed inside a tag, e.g. {@code {{user.<input>}}} or {@code ${<input>}}. orig = the parameter's original value. */
+    public static List<CodeContext> codeContexts(String orig) {
+        String o = orig == null ? "" : orig;
+        return List.of(
+                new CodeContext("code context: input is evaluated as an expression", "any engine", e -> e),
+                new CodeContext("code context: }} breakout", "Jinja2, Twig, Nunjucks, Tornado, Liquid", e -> o + "}}{{" + e + "}}"),
+                new CodeContext("code context: } breakout", "FreeMarker, Mako, EL, Smarty", e -> o + "}${" + e + "}"),
+                new CodeContext("code context: %> breakout", "ERB, EJS, JSP", e -> o + "%><%=" + e + "%>"));
+    }
+
+    public static Result probe(Function<String, String> send, String baselineBody, boolean errorProbe, String originalValue) {
+        Result r = probeFamilies(send, baselineBody);
+        if (r != null) return r;
+        // Code context: the value is already inside a template expression, so a fresh {{...}} is never parsed.
+        for (CodeContext c : codeContexts(originalValue)) {
+            Arithmetic ar = arithmetic();
+            String body = send.apply(c.build().apply(ar.expr()));
+            if (body == null || !evaluated(body, baselineBody, ar)) continue;
+            // A calculator also multiplies: require string concatenation as well, which only a template/expression engine does.
+            String w1 = "tt" + Text.rand(4).replaceAll("[0-9]", "q"), w2 = "zz" + Text.rand(4).replaceAll("[0-9]", "q");
+            boolean concat = false;
+            for (String op : new String[]{"+", "~"}) {
+                String out = send.apply(c.build().apply("'" + w1 + "'" + op + "'" + w2 + "'"));
+                if (out != null && out.contains(w1 + w2) && !baselineBody.contains(w1 + w2)) {
+                    concat = true;
+                    break;
+                }
+            }
+            if (!concat) continue;
+            return new Result(c.label(), "unknown (" + c.engines() + ")", c.build().apply(ar.expr()), ar.expr() + " = " + ar.product(), true, List.of());
+        }
+        return errorProbe ? errorOnly(send, baselineBody) : null;
+    }
+
+    private static Result probeFamilies(Function<String, String> send, String baselineBody) {
         for (Family f : FAMILIES) {
             Arithmetic ar = arithmetic();
             String payload = f.wrap(ar.expr());
@@ -148,13 +189,15 @@ public final class Ssti {
             return new Result(f.name(), engine == null ? "unknown (" + f.engines() + ")" : engine, payload,
                     ar.expr() + " = " + ar.product(), true, List.of());
         }
-        if (errorProbe) {
-            String body = send.apply(ERROR_POLYGLOT);
-            if (body != null) {
-                List<String> engines = errorEngines(body, baselineBody);
-                if (!engines.isEmpty()) {
-                    return new Result("error", String.join(", ", engines), ERROR_POLYGLOT, "template error message", false, engines);
-                }
+        return null;
+    }
+
+    private static Result errorOnly(Function<String, String> send, String baselineBody) {
+        String body = send.apply(ERROR_POLYGLOT);
+        if (body != null) {
+            List<String> engines = errorEngines(body, baselineBody);
+            if (!engines.isEmpty()) {
+                return new Result("error", String.join(", ", engines), ERROR_POLYGLOT, "template error message", false, engines);
             }
         }
         return null;

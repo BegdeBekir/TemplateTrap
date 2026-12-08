@@ -109,7 +109,7 @@ public class TemplateTrapExtension implements BurpExtension {
                 sent.put(payload, rr);
                 return rr.response().bodyToString();
             };
-            Ssti.Result r = Ssti.probe(send, baseline, errorsEnabled());
+            Ssti.Result r = Ssti.probe(send, baseline, errorsEnabled(), ip.baseValue());
             if (r == null) return AuditResult.auditResult();
             return AuditResult.auditResult(toIssue(base, ip.name(), r, evidenceFor(r, sent.get(r.payload()), r.payload())));
         }
@@ -142,7 +142,7 @@ public class TemplateTrapExtension implements BurpExtension {
                 sent.put(payload, rr);
                 return rr.response().bodyToString();
             };
-            Ssti.Result r = Ssti.probe(send, baseline, errorsEnabled());
+            Ssti.Result r = Ssti.probe(send, baseline, errorsEnabled(), java.net.URLDecoder.decode(p.value().replace("+", "%2B"), java.nio.charset.StandardCharsets.UTF_8));
             String name = p.name() + " (" + p.type() + ")";
             if (r == null) {
                 HttpRequestResponse lastSent = null;

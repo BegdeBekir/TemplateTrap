@@ -28,6 +28,7 @@ FreeMarker, Mako, Java EL, Ruby ERB, Pug, EJS, Smarty, Razor …) so you know ex
 - **Engine fingerprinting** with engine-specific behaviour (e.g. `{{7*'7'}}` → `7777777` for Jinja2 vs `49` for Twig).
 - **Error-based detection**: optional polyglot that provokes template errors and matches 13 engine error signatures.
 - Active scan check per insertion point + context menu for all parameters; evidence requests are attached to issues.
+- **Code-context detection** (new in 1.2): finds injections where your value is already *inside* a template expression (`{{user.<input>}}`, `${…}`, `<%= … %>`) by breaking out with `}}{{…}}`, `}${…}`, `%><%=…%>` and bare expressions — and only reports when both arithmetic **and** string concatenation are evaluated.
 
 ## How it works
 
